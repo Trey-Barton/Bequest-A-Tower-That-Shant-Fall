@@ -315,53 +315,60 @@ function makeCloudTexture(seed) {
     return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
   })();
 
-  // soft drop shadow — painted first so it sits behind the cloud
+  // soft drop shadow — painted first on a separate layer so it sits behind the cloud
   ctx.save();
-  ctx.shadowColor = 'rgba(140, 160, 180, 0.35)';
-  ctx.shadowBlur = 18;
-  ctx.shadowOffsetX = 3;
-  ctx.shadowOffsetY = 8;
+  ctx.shadowColor = 'rgba(120, 140, 160, 0.30)';
+  ctx.shadowBlur = 20;
+  ctx.shadowOffsetX = 4;
+  ctx.shadowOffsetY = 10;
 
   // main cloud body — cluster of overlapping rounded puffs
-  const puffs = 7 + Math.floor(R() * 9);
+  const puffCount = 7 + Math.floor(R() * 9);
   const centers = [];
   const baseY = 170;
-  for (let i = 0; i < puffs; i++) {
-    const t = i / (puffs - 1);
-    const cx = 80 + t * 352 + (R() - 0.5) * 28;
-    const cy = baseY - (i === Math.floor(puffs / 2) ? 32 : 0) + (R() - 0.5) * 24;
-    const r  = 36 + R() * 44;
+  for (let i = 0; i < puffCount; i++) {
+    const t = i / (puffCount - 1);
+    const cx = 90 + t * 332 + (R() - 0.5) * 26;
+    const cy = baseY - (i === Math.floor(puffCount / 2) ? 36 : 0) + (R() - 0.5) * 22;
+    const r  = 34 + R() * 42;
     centers.push({ cx, cy, r });
   }
 
-  // draw puffs with a soft radial gradient for volume
+  // draw puffs with a radial gradient that fades to TRANSPARENT at the edge
   for (const { cx, cy, r } of centers) {
-    const grad = ctx.createRadialGradient(cx - r * 0.2, cy - r * 0.25, r * 0.05, cx, cy, r);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.55, '#fafcfe');
-    grad.addColorStop(0.85, '#e8eef5');
-    grad.addColorStop(1, '#d5dde8');
+    const grad = ctx.createRadialGradient(cx - r * 0.15, cy - r * 0.2, r * 0.05, cx, cy, r);
+    grad.addColorStop(0, 'rgba(255, 255, 255, 1.0)');
+    grad.addColorStop(0.5, 'rgba(250, 252, 254, 0.95)');
+    grad.addColorStop(0.75, 'rgba(232, 238, 245, 0.6)');
+    grad.addColorStop(0.92, 'rgba(210, 218, 230, 0.2)');
+    grad.addColorStop(1, 'rgba(200, 210, 225, 0.0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
   }
+  ctx.restore(); // remove shadow before drawing overlays
 
-  // flatten bottom edge with a soft white bar
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillRect(60, baseY - 2, 392, 22);
+  // soft grey underside shading across the cloud base
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
+  const shadGrad = ctx.createLinearGradient(0, baseY - 20, 0, baseY + 30);
+  shadGrad.addColorStop(0, 'rgba(200, 210, 225, 0.0)');
+  shadGrad.addColorStop(0.45, 'rgba(190, 202, 218, 0.35)');
+  shadGrad.addColorStop(1, 'rgba(180, 192, 210, 0.5)');
+  ctx.fillStyle = shadGrad;
+  ctx.fillRect(0, baseY - 20, 512, 80);
+  ctx.restore();
 
-  // bottom shadow strip
-  ctx.fillStyle = 'rgba(180, 195, 210, 0.5)';
-  ctx.fillRect(70, baseY + 8, 372, 14);
-
-  // subtle highlight on top puffs
+  // bright highlight near the top of each tall puff
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-atop';
   for (const { cx, cy, r } of centers) {
-    if (cy < baseY - 14) {
-      const hGrad = ctx.createRadialGradient(cx - r * 0.15, cy - r * 0.35, r * 0.1, cx, cy, r);
-      hGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
-      hGrad.addColorStop(0.5, 'rgba(255,255,255,0.15)');
-      hGrad.addColorStop(1, 'rgba(255,255,255,0)');
+    if (cy < baseY - 18) {
+      const hGrad = ctx.createRadialGradient(cx - r * 0.1, cy - r * 0.3, r * 0.1, cx, cy, r);
+      hGrad.addColorStop(0, 'rgba(255, 255, 255, 0.9)');
+      hGrad.addColorStop(0.5, 'rgba(255, 255, 255, 0.1)');
+      hGrad.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
       ctx.fillStyle = hGrad;
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -369,15 +376,6 @@ function makeCloudTexture(seed) {
     }
   }
   ctx.restore();
-
-  // thin crisp outline for definition
-  ctx.strokeStyle = 'rgba(160, 180, 200, 0.28)';
-  ctx.lineWidth = 2.5;
-  for (const { cx, cy, r } of centers) {
-    ctx.beginPath();
-    ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
-    ctx.stroke();
-  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -395,6 +393,7 @@ function addCloud(x, y, z, scale, variant) {
   const mat = new THREE.SpriteMaterial({
     map: tex,
     transparent: true,
+    alphaTest: 0.01,
     depthWrite: false,
     fog: false,
     toneMapped: false,
